@@ -1,18 +1,28 @@
 use dotenv::dotenv;
 use rig::{
     client::{CompletionClient, ProviderClient},
-    // completion::Prompt,
+    completion::Prompt,
     providers::anthropic,
 };
 use rmcp::{
-    model::CallToolRequestParam,
-    service::ServiceExt,
+    ClientHandler,
+    ErrorData,
+    // Service
+    model::{
+        CallToolRequestParam,
+        CreateMessageRequestParam,
+        CreateMessageResult,
+        // GetPromptRequestParam
+    },
+    service::{RequestContext, ServiceExt},
     transport::{ConfigureCommandExt, TokioChildProcess},
-    // ClientHandler
 };
+use serde::{Deserialize, Serialize};
+use serde_json::Value;
 use tokio::{
     io::{self, AsyncBufReadExt, BufReader},
     process::Command,
+    // sync::mpsc::Sender,
 };
 use tokio::{
     // io::stdin,
@@ -21,12 +31,29 @@ use tokio::{
     sync::mpsc::channel,
 };
 
-// #[derive(Clone, Debug, Default)]
-// pub struct SamplingDemoClient;
+#[derive(Clone, Debug, Default)]
+pub struct SamplingDemoClient;
 
-// impl ClientHandler for SamplingDemoClient {
+impl SamplingDemoClient {
+    fn thing(&self) {}
+}
 
-// }
+impl ClientHandler for SamplingDemoClient {
+    async fn create_message(
+        &self,
+        _params: CreateMessageRequestParam,
+        _context: RequestContext<rmcp::RoleClient>,
+    ) -> Result<CreateMessageResult, ErrorData> {
+        self.thing();
+        todo!()
+    }
+}
+
+#[derive(Debug, Deserialize, Serialize)]
+struct Tool {
+    tool: String,
+    arguments: Option<Value>,
+}
 
 #[tokio::main]
 async fn main() -> Result<(), Box<dyn std::error::Error>> {
@@ -71,29 +98,12 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         }
     });
 
-    let claude_handle = spawn(async move {
-        let claude = anthropic::Client::from_env();
-
-        let _agent = claude
-            .agent(anthropic::CLAUDE_4_OPUS)
-            .preamble("You are helpful")
-            .temperature(0.7)
-            .build();
-        while let Some(user_input) = rx.recv().await {
-            println!("{user_input:?}");
-            // let response = agent.prompt(user_input.clone()).await.unwrap();
-            // println!("{response:?}");
-        }
-    });
-
-    let _res = join!(claude_handle, user_io_handle);
-
     // let servers_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"))
     //     .parent()
     //     .expect("CARGO_MANIFEST_DIR is not set")
     //     .join("servers");
     // let client = SamplingDemoClient;
-    //  let client = client
+    // let service = client
     let service = ()
         .serve(TokioChildProcess::new(Command::new("cargo")
             .configure(
@@ -115,24 +125,54 @@ async fn main() -> Result<(), Box<dyn std::error::Error>> {
         ?;
 
     // Get server information
-    let server_info = service.peer_info();
-    println!("Connected to server: {server_info:#?}");
+    let _server_info = service.peer_info();
+    // println!("Connected to server: {server_info:#?}");
 
     // List available tools
-    let tools = service.list_tools(Default::default()).await?;
-    println!("Available tools: {tools:#?}");
+    let _tools = service.list_tools(Default::default()).await?;
+    // println!("Available tools: {tools:#?}");
 
-    // Call a tool
-    let result = service
-        .call_tool(CallToolRequestParam {
-            name: "increment".into(),
-            arguments: None,
-        })
-        .await?;
-    println!("Result: {result:#?}");
+    let claude_handle = spawn(async move {
+        let claude = anthropic::Client::from_env();
+
+        let agent = claude
+            .agent(anthropic::CLAUDE_4_OPUS)
+            // .preamble("You are helpful")
+            .preamble(
+                r#"
+            You are a tool router.
+            Given a user request, respond ONLY with JSON object, no code fences like:
+            { "tool": "<tool_name>", "arguments": <args|null> }
+            Valid tools: increment, get
+        "#,
+            )
+            // .temperature(0.7)
+            .temperature(0.0)
+            .build();
+        while let Some(user_input) = rx.recv().await {
+            println!("user input: {user_input:?}");
+            let response = agent.prompt(user_input.clone()).await.unwrap();
+            println!("response: {response}");
+
+            let tool: Tool = serde_json::from_str(&response).unwrap();
+            println!("{tool:?}");
+
+            // Call a tool
+            let result = service
+                .call_tool(CallToolRequestParam {
+                    name: tool.tool.into(),
+                    arguments: None,
+                })
+                .await
+                .unwrap();
+            println!("Result: {result:#?}");
+        }
+    });
+
+    let _res = join!(claude_handle, user_io_handle);
 
     // Gracefully close the connection
-    service.cancel().await?;
+    // service.cancel().await?;
 
     Ok(())
 }

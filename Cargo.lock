@@ -154,6 +154,8 @@ dependencies = [
  "dotenv",
  "rig-core",
  "rmcp",
+ "serde",
+ "serde_json",
  "tokio",
 ]
 
