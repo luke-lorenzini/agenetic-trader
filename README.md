@@ -1,3 +1,5 @@
+[![Rust](https://github.com/luke-lorenzini/agenetic-trader/actions/workflows/rust.yml/badge.svg)](https://github.com/luke-lorenzini/agenetic-trader/actions/workflows/rust.yml)
+
 # Agentic Trader
 
 Welcome to the demo. This PoC will utilizes the Model Context Protocol in conjunction with an LLM to parse and process natural language queries with a Foundry (Anvil) backend.
