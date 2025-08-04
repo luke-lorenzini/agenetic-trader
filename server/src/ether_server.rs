@@ -17,10 +17,13 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use url::Url;
 
+// Names to enumerate against the default Anvil addresses.
 const NAMES: [&str; 10] = [
     "alice", "bob", "charlie", "dave", "eve", "frank", "grace", "heidi", "ivan", "judy",
 ];
 
+// Private keys of the Anvil addresses. These are not callable, so must be stored.
+// Would normally store this in a protected area, but it's only a PoC.
 const PRIVATE_KEYS: [&str; 10] = [
     "0xac0974bec39a17e36ba4a6b4d238ff944bacb478cbed5efcae784d7bf4f2ff80",
     "0x59c6995e998f97a5a0044966f0945389dc9e86dae88c7a8412f4603b6b78690d",
@@ -53,12 +56,14 @@ const ABI_JSON: &str = r#"
             ]
         "#;
 
+// Struct for the balance tool.
 #[derive(Debug, Deserialize, JsonSchema, Serialize)]
 struct Balance {
     #[schemars(description = "The address or ENS name to check the balance")]
     address: String,
 }
 
+// Struct for the transfer request tool.
 #[derive(Debug, Deserialize, JsonSchema, Serialize)]
 struct TransferRequest {
     #[schemars(description = "The address or ENS name sender or from")]
@@ -69,6 +74,7 @@ struct TransferRequest {
     amount: f64,
 }
 
+/// Our main MCP struct to impl the tools for.
 #[derive(Clone)]
 pub struct EthServer {
     provider: Arc<Provider<Http>>,
@@ -77,6 +83,8 @@ pub struct EthServer {
 }
 
 impl EthServer {
+    /// Create a new MCP instance. Populate the map of users, address and keys.
+    ///
     /// # Errors
     /// if url is not properly formed or accounts unavailable.
     pub async fn new(url: &str) -> Result<Self> {
@@ -101,6 +109,7 @@ impl EthServer {
     }
 }
 
+// Get the users balance in eth.
 #[tool_router]
 impl EthServer {
     #[tool(description = "Get the balance of an account in eth")]
@@ -108,75 +117,66 @@ impl EthServer {
         &self,
         Parameters(Balance { address }): Parameters<Balance>,
     ) -> Result<CallToolResult, ErrorData> {
-        match self.users.get(&address.to_lowercase()) {
-            Some(who) => {
-                let who = who.0;
-                let resolved_address = NameOrAddress::from(who)
-                    // .resolve(&self.provider)
-                    // .await
-                    // .unwrap()
-                ;
-                let balance = self
-                    .provider
-                    .get_balance(resolved_address, None)
-                    .await
-                    .expect("User already checked");
-                let balance = balance / WEI_IN_ETHER;
-                let balance = format!("{balance}");
-                let response = json!(
-                    {
-                    "address":address,
-                    "balance":balance,
-                    "currency":"eth"
-                });
+        if let Some(who) = self.users.get(&address.to_lowercase()) {
+            let who = who.0;
+            let resolved_address = NameOrAddress::from(who);
+            let balance = self
+                .provider
+                .get_balance(resolved_address, None)
+                .await
+                .expect("User already checked");
+            let balance = balance / WEI_IN_ETHER;
+            let balance = format!("{balance}");
+            let response = json!(
+                {
+                "address":address,
+                "balance":balance,
+                "currency":"eth"
+            });
 
-                Ok(CallToolResult::success(vec![Content::json(response)?]))
-            }
-            None => {
-                let response = "User not found";
-                Ok(CallToolResult::success(vec![Content::text(response)]))
-            }
+            Ok(CallToolResult::success(vec![Content::json(response)?]))
+        } else {
+            let response = "User not found";
+            Ok(CallToolResult::success(vec![Content::text(response)]))
         }
     }
 
+    // Get the users balance in usdc.
     #[tool(description = "Get the balance of an account in usdc")]
     async fn balance_in_usdc(
         &self,
         Parameters(Balance { address }): Parameters<Balance>,
     ) -> Result<CallToolResult, ErrorData> {
-        match self.users.get(&address.to_lowercase()) {
-            Some(who) => {
-                let who = who.0;
-                let resolved_address = NameOrAddress::from(who)
-                    // .resolve(&self.provider)
-                    // .await
-                    // .unwrap()
-                ;
-                let balance = self
-                    .provider
-                    .get_balance(resolved_address, None)
-                    .await
-                    .expect("User already checked");
+        if let Some(who) = self.users.get(&address.to_lowercase()) {
+            let who = who.0;
+            let resolved_address = NameOrAddress::from(who);
+            let balance = self
+                .provider
+                .get_balance(resolved_address, None)
+                .await
+                .expect("User already checked");
 
-                let balance = self.get_usdc(balance).await.unwrap();
+            let balance = self
+                .get_usdc(balance)
+                .await
+                .map_err(|_e| ErrorData::internal_error("Unable to retrieve balance", None))?;
 
-                let balance = format!("{balance}");
-                let response = json!(
-                    {
-                    "address":address,
-                    "balance":balance,
-                    "currency":"usdc"
-                });
+            let balance = format!("{balance}");
+            let response = json!(
+                {
+                "address":address,
+                "balance":balance,
+                "currency":"usdc"
+            });
 
-                Ok(CallToolResult::success(vec![Content::json(response)?]))
-            }
-            None => {
-                let response = "User not found";
-                Ok(CallToolResult::success(vec![Content::text(response)]))
-            }
+            Ok(CallToolResult::success(vec![Content::json(response)?]))
+        } else {
+            let response = "User not found";
+            Ok(CallToolResult::success(vec![Content::text(response)]))
         }
     }
 
+    // Check if the Uniswap router is deployed.
     #[tool(description = "Confirm Uniswap v2 is deployed")]
     async fn confirm_uniswap_v2_deployed(&self) -> Result<CallToolResult, ErrorData> {
         let router_address =
@@ -191,7 +191,7 @@ impl EthServer {
             .unwrap()
             .call()
             .await
-            .unwrap();
+            .map_err(|_e| ErrorData::internal_error("Contract error", None))?;
 
         let res = factory_address
             == "0x5C69bEe701ef814a2B6a3EDD4B1652CB9cc5aA6f"
@@ -207,6 +207,7 @@ impl EthServer {
         Ok(CallToolResult::success(vec![Content::text(response)]))
     }
 
+    // Transfer a fixed amount of eth from one account to another.
     #[tool(description = "Swap from one to another")]
     async fn transfer(
         &self,
@@ -219,38 +220,40 @@ impl EthServer {
             .map_err(|_e| ErrorData::internal_error("Failed to get chain ID", None))?
             .as_u64();
 
-        match (
+        if let (Some(sender_private_key), Some(receiver_address)) = (
             self.users.get(&from.to_lowercase()),
             self.users.get(&to.to_lowercase()),
         ) {
-            (Some(sender_private_key), Some(receiver_address)) => {
-                let sender_private_key = &sender_private_key.1;
-                let wallet = sender_private_key
-                    .parse::<LocalWallet>()
-                    .unwrap()
-                    .with_chain_id(chain_id);
-                let client = SignerMiddleware::new(provider.clone(), wallet);
-                let client = Arc::new(client);
-                let receiver_address = receiver_address.0;
+            let sender_private_key = &sender_private_key.1;
+            let wallet = sender_private_key
+                .parse::<LocalWallet>()
+                .map_err(|_e| ErrorData::internal_error("Failed to parse key", None))?
+                .with_chain_id(chain_id);
+            let client = SignerMiddleware::new(provider.clone(), wallet);
+            let client = Arc::new(client);
+            let receiver_address = receiver_address.0;
 
-                let value: U256 = parse_ether(amount).unwrap();
-                let tx = TransactionRequest::pay(receiver_address, value);
-                let pending_tx = client.send_transaction(tx, None).await.unwrap();
-                let receipt = pending_tx.await.unwrap().unwrap();
-                let response = json!(
-                    {
-                    "transactionHash":receipt.transaction_hash,
-                });
+            let value: U256 =
+                parse_ether(amount).map_err(|_e| ErrorData::internal_error("Parse error", None))?;
+            let tx = TransactionRequest::pay(receiver_address, value);
+            let pending_tx = client
+                .send_transaction(tx, None)
+                .await
+                .map_err(|_e| ErrorData::internal_error("Failed to send transaction", None))?;
+            let receipt = pending_tx.await.unwrap().unwrap();
+            let response = json!(
+                {
+                "transactionHash":receipt.transaction_hash,
+            });
 
-                Ok(CallToolResult::success(vec![Content::json(response)?]))
-            }
-            _ => {
-                let response = "User not found";
-                Ok(CallToolResult::success(vec![Content::text(response)]))
-            }
+            Ok(CallToolResult::success(vec![Content::json(response)?]))
+        } else {
+            let response = "User not found";
+            Ok(CallToolResult::success(vec![Content::text(response)]))
         }
     }
 
+    // Helper function to get current usdc : eth rate.
     async fn get_usdc(&self, balance_wei: U256) -> Result<U256> {
         let usdc_address: Address = "0xA0b86991c6218b36c1d19D4a2e9Eb0cE3606eB48".parse()?;
         let weth_address: Address = "0xC02aaA39b223FE8D0A0e5C4F27eAD9083C756Cc2".parse()?;
@@ -277,17 +280,12 @@ impl EthServer {
         );
 
         let quoter = UniswapQuoter::new(quoter_addr, self.provider.clone());
-
         let fee_tier = 500; // 0.05% pool
-
         let amount_out_usdc: U256 = quoter
             .quote_exact_input_single(weth_address, usdc_address, fee_tier, balance_wei, 0.into())
             .call()
             .await?;
 
-        // println!("Expected USDC output (raw): {}", amount_out_usdc); // 6 decimals
-        // println!("Expected USDC output: {}",
-        //     amount_out_usdc.as_u128() as f64 / 1_000_000.0);
         let amount_in_usdc = amount_out_usdc / 1_000_000;
         Ok(amount_in_usdc)
     }

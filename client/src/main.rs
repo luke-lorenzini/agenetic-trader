@@ -33,11 +33,13 @@ struct Tool<T> {
 #[tokio::main]
 async fn main() -> Result<()> {
     dotenv().ok();
+    // Setup a listener for the UI.
     let (tx, mut rx) = channel(100);
     let user_io_handle = spawn(async move {
         let stdin = BufReader::new(io::stdin());
         let mut lines = stdin.lines();
 
+        // Exit on 'exit'.
         while let Ok(Some(line)) = lines.next_line().await {
             if line.contains("exit") {
                 break;
@@ -48,6 +50,7 @@ async fn main() -> Result<()> {
         }
     });
 
+    // Launch the MCP server as a child process.
     let service = ()
         .serve(TokioChildProcess::new(Command::new("cargo").configure(
             |cmd| {
@@ -61,7 +64,6 @@ async fn main() -> Result<()> {
     let agent = start_agent();
 
     while let Some(user_input) = rx.recv().await {
-        // println!("user input: {user_input:?}");
         let response = agent.prompt(user_input).await?;
         // println!("response: {response}");
 
@@ -121,7 +123,8 @@ fn start_agent() -> Agent<CompletionModel> {
         .preamble(
             r#"
             You are a tool router.
-            Given a user request, respond ONLY with JSON object, no code fences, no appending .eth to addresses like:
+            Given a user request, respond ONLY with JSON object, no code fences, no appending .eth 
+            don't explain your answer, just provide the json to addresses like:
             { "tool": "<tool_name>", "arguments": <args|null> }
             Valid tools: transfer, balance_in_eth, balance_in_usdc, confirm_uniswap_v2_deployed
         "#,
