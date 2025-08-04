@@ -12,6 +12,10 @@ Start Anvil:
 anvil --fork-url https://eth-mainnet.g.alchemy.com/v2/4UjEl1ULr2lQYsGR5n7gGKd3pzgAzxKs --fork-block-number 23067802
 ```
 
+The list of valid user names is:
+
+"alice", "bob", "charlie", "dave", "eve", "frank", "grace", "heidi", "ivan", "judy",
+
 ## Test Suite
 
 Run the test suite:
@@ -19,6 +23,8 @@ Run the test suite:
 ```bash
 cargo nextest run
 ```
+
+A note on tests, please see the test `test_transfer` in `ether_server.rs` regarding an outstanding issue.
 
 ## Sample use cases
 
