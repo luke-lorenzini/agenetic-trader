@@ -1,11 +1,11 @@
 use anyhow::Result;
 use rmcp::{ServiceExt, transport::stdio};
-use server::Counter;
+use server::ether_server::EthServer;
 
 #[tokio::main]
 async fn main() -> Result<()> {
     let url = "http://localhost:8545";
-    let service = Counter::new(url)
+    let service = EthServer::new(url)
         .await?
         .serve(stdio())
         .await
