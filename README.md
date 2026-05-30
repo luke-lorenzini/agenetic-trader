@@ -2,7 +2,7 @@
 
 # Agentic Trader
 
-Welcome to the demo. This PoC will utilizes the Model Context Protocol in conjunction with an LLM to parse and process natural language queries with a Foundry (Anvil) backend.
+Welcome to the demo. This PoC will utilize the Model Context Protocol in conjunction with an LLM to parse and process natural language queries with a Foundry (Anvil) backend.
 
 ## Quick use
 
