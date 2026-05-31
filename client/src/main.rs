@@ -64,11 +64,13 @@ async fn main() -> Result<()> {
     let agent = start_agent();
 
     while let Some(user_input) = rx.recv().await {
+
+        /// Cecilia: maybe using agent.chat is better so that you can save chat_history: Vec<Message>,
         let response = agent.prompt(user_input).await?;
-        // println!("response: {response}");
+        println!("response: {response}");
 
         let tool: serde_json::Map<String, Value> = serde_json::from_str(&response)?;
-        // println!("tool: {tool:?}");
+        println!("tool: {tool:?}");
 
         match tool.get("tool").and_then(|v| v.as_str()) {
             Some(name_of_tool) => {
@@ -117,7 +119,14 @@ async fn main() -> Result<()> {
 }
 
 fn start_agent() -> Agent<CompletionModel> {
+    /// Cecilia: instead of just a tool router, this chatbot should be able to handle normal conversation as well
+    ///      now when i say "hello" it just say response: { "tool": null, "arguments": null }
+    ///      I see what you're going in just implementing the required functions but 
+    ///      intuitively these dependencies allows you to build a system where tool calling is a subset of normal convo
     let claude = anthropic::Client::from_env();
+
+    /// Cecilia: Instead of listing tool in prompt u can use this:
+    ///     https://github.com/0xPlaygrounds/rig/blob/1d9b41bf91b6390a8de866f61ee149382fbc7cc7/rig-core/src/agent/builder.rs#L123  
     claude
         .agent(anthropic::CLAUDE_4_OPUS)
         .preamble(

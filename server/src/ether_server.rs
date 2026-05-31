@@ -17,6 +17,8 @@ use serde::{Deserialize, Serialize};
 use serde_json::json;
 use url::Url;
 
+/// Cecilia: One way of doing this is to write these names in a system prompt instead of hardcoding
+
 // Names to enumerate against the default Anvil addresses.
 const NAMES: [&str; 10] = [
     "alice", "bob", "charlie", "dave", "eve", "frank", "grace", "heidi", "ivan", "judy",
@@ -176,6 +178,11 @@ impl EthServer {
         }
     }
 
+    /// Cecilia: this is another reason why you should let LLM to figure out how to compose eth_call 
+    ///     and come up with tha parameter by itself instead of hardcoding the whole function as tool.
+    ///     A better approach is to expose eth_call as a tool, and have the api.json abaliable as a global context.
+    ///     Maybe prompt it to look at the abis
+    
     // Check if the Uniswap router is deployed.
     #[tool(description = "Confirm Uniswap v2 is deployed")]
     async fn confirm_uniswap_v2_deployed(&self) -> Result<CallToolResult, ErrorData> {
